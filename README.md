@@ -29,3 +29,14 @@ Alt klasör (`icons/`) sorunu yaşanmaması için tüm uygulama ikonları doğru
 ### iPhone / iPad (Safari)
 1. GitHub Pages linkini Safari'de açın.
 2. Alt bardaki **Paylaş** simgesine dokunun ve **"Ana Ekrana Ekle"** seçeneğini seçin.
+
+
+---
+
+## 🌐 Diğer Kullanıcılarla Online Sınav Odası
+
+1. **🌐 Online** sekmesine girin ve arkadaşlarınızla paylaşacağınız bir **Oda Kodu** belirleyin (örneğin `AUZEF2026`).
+2. **🚀 Yeni Ortak Sınav Başlat (Odayı Aç)** butonuna basın; diğer katılımcılar aynı oda kodunu yazıp **🔗 Mevcut Odaya Katıl & Soruları Al** dediğinde birebir aynı 20 soruluk sınav ekranı açılır.
+3. Sınav bittiğinde **📤 Sınavı Bitir & Skoru Gönder** ile puanınız canlı liderlik tablosuna işlenir.
+
+> **Not:** Firebase Realtime Database `Rules` kısmında `auzef_online_rooms` yoluna okuma/yazma izni açık olmalıdır.

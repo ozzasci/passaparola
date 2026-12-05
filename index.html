@@ -211,7 +211,7 @@
 
     .nav-tabs {
       display: grid;
-      grid-template-columns: repeat(8, 1fr);
+      grid-template-columns: repeat(9, 1fr);
       gap: 4px;
       background: var(--surface);
       padding: 6px;
@@ -897,6 +897,7 @@
       <button class="tab-btn" data-tab="bank">🔍 Soru Bankası</button>
       <button class="tab-btn" data-tab="wrong">📕 Hatalar <span class="tab-badge" id="wrongBankBadge">0</span></button>
       <button class="tab-btn" data-tab="stats">📊 Analiz</button>
+      <button class="tab-btn" data-tab="online">🌐 Online</button>
       <button class="tab-btn" data-tab="profile">👤 Profil</button>
       <button class="tab-btn" data-tab="settings">⚙️ Ayarlar</button>
     </nav>
@@ -1105,6 +1106,57 @@
         </div>
         <div class="report-box" id="studyReportBox"></div>
       </div>
+    </section>
+
+
+    <!-- 9. DİĞER KULLANICILARLA ONLİNE SINAV & CANLI LİDERLİK -->
+    <section class="tab-panel" id="tab-online">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div>
+            <h3 style="font-size:1.05rem;">🌐 Arkadaşlarla / Diğer Kullanıcılarla Online Sınav Odası</h3>
+            <p class="subtitle">Aynı <strong>Oda Kodu</strong> ile giren kullanıcılar birebir aynı 20 soruyu çözer ve canlı skor tablosunda sıralanır.</p>
+          </div>
+          <span class="badge-pro" id="onlineRoomBadge">ODA: AUZEF2026</span>
+        </div>
+
+        <div class="grid-2">
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label class="subtitle">Oda Kodu (Arkadaşlarınızla aynı kodu yazın)</label>
+            <input type="text" id="onlineRoomCodeInput" value="AUZEF2026" maxlength="20" placeholder="Örn: AUZEF2026" />
+          </div>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label class="subtitle">Sınav Ders Kapsamı</label>
+            <select id="onlineCourseSelect">
+              <option value="ALL">Tüm Dersler (Karma 20 Soru)</option>
+              <option value="gayrimuslimler_20yy">20. Yüzyılda Gayrimüslimler</option>
+              <option value="osmanli_1789_1908">Osmanlı Tarihi (1789-1908)</option>
+              <option value="osmanli_iktisat">Osmanlı İktisat Tarihi</option>
+              <option value="osmanli_teskilat_kultur">Osmanlı Teşkilat ve Kültür Tarihi</option>
+              <option value="somurgecilik_tarihi">Sömürgecilik Tarihi</option>
+              <option value="osmanli_diplomasi">Osmanlı Diplomasi Tarihi</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="action-btn btn-primary" id="createOnlineRoomBtn">🚀 Yeni Ortak Sınav Başlat (Odayı Aç)</button>
+          <button class="action-btn btn-accent" id="joinOnlineRoomBtn">🔗 Mevcut Odaya Katıl & Soruları Al</button>
+          <button class="action-btn btn-secondary" id="refreshLeaderboardBtn">🔄 Skor Tablosunu Yenile</button>
+          <button class="action-btn btn-success" id="submitOnlineExamBtn" disabled>📤 Sınavı Bitir & Skoru Gönder</button>
+        </div>
+
+        <div class="progress-info" id="onlineRoomStatus">Durum: Hazır · Oda kodunu paylaşarak diğer kullanıcılarla ortak sınav başlatabilirsiniz.</div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size:1rem;">🏆 Canlı Oda Liderlik Tablosu</h3>
+        <div id="onlineLeaderboardContainer" style="display:flex; flex-direction:column; gap:8px;">
+          <p class="subtitle">Oda verileri yüklendiğinde katılımcı skorları burada listelenir.</p>
+        </div>
+      </div>
+
+      <div id="onlineQuestionsContainer" style="display:flex; flex-direction:column; gap:12px;"></div>
     </section>
 
     <!-- 7. KULLANICI & PROFİL EKRANI -->
@@ -2929,6 +2981,236 @@
     window.addEventListener("resize", () => {
       if (roundQuestions.length > 0) renderWheel();
     });
+
+
+    // =========================================================================
+    // DİĞER KULLANICILARLA ONLİNE SINAV ODASI (AYNI ODA KODU = AYNI 20 SORU)
+    // =========================================================================
+    let onlineQuestions = [];
+    let onlineAnswers = {};
+    let onlineActiveRoom = "AUZEF2026";
+    let onlineSeed = 2026;
+    let onlineSubmitted = false;
+    let leaderboardPollTimer = null;
+
+    function hashRoomSeed(roomStr, courseId) {
+      const combined = `${(roomStr || "AUZEF2026").trim().toUpperCase()}__${courseId || "ALL"}`;
+      let h = 2166136261;
+      for (let i = 0; i < combined.length; i++) {
+        h ^= combined.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0) || 1337;
+    }
+
+    function seededShuffle(arr, seed) {
+      const copy = [...arr];
+      let s = seed >>> 0;
+      const rand = () => {
+        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function sanitizeRoomKey(code) {
+      return (code || "AUZEF2026").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "_") || "AUZEF2026";
+    }
+
+    function setupOnlineQuestionsFromSeed(courseId, seedVal) {
+      const pool = courseId === "ALL" ? RAW_BANK : RAW_BANK.filter(q => q.courseId === courseId);
+      const picked = seededShuffle(pool, seedVal).slice(0, 20);
+      onlineQuestions = picked.map((q, idx) => ({
+        ...q,
+        shuffledOptions: seededShuffle(q.options || [], seedVal + idx + 1)
+      }));
+      onlineAnswers = {};
+      onlineSubmitted = false;
+      document.getElementById("submitOnlineExamBtn").disabled = false;
+      renderOnlineQuestions();
+    }
+
+    function renderOnlineQuestions() {
+      const container = document.getElementById("onlineQuestionsContainer");
+      const letters = ["A", "B", "C", "D", "E"];
+      container.innerHTML = onlineQuestions.map((q, idx) => {
+        const chosen = onlineAnswers[q.id];
+        const optsHtml = q.shuffledOptions.map((opt, oi) => {
+          let cls = "option-btn";
+          if (onlineSubmitted) {
+            if (normalizeText(opt) === normalizeText(q.answer)) cls += " opt-correct";
+            else if (chosen === opt) cls += " opt-wrong";
+          } else if (chosen === opt) {
+            cls += " opt-correct";
+          }
+          return `<button type="button" class="${cls}" ${onlineSubmitted ? "disabled" : ""} onclick="selectOnlineAnswer('${q.id}', ${oi})">
+            <span class="opt-letter">${letters[oi]})</span><span>${opt}</span>
+          </button>`;
+        }).join("");
+
+        return `<div class="card">
+          <div class="q-meta">
+            <span class="badge-course">Online Soru ${idx + 1} / ${onlineQuestions.length} · ${COURSE_NAMES[q.courseId] || q.courseId}</span>
+            <span>${onlineSubmitted ? (q.explanation || "") : ""}</span>
+          </div>
+          <div class="question-text">${q.question}</div>
+          <div class="options-grid">${optsHtml}</div>
+        </div>`;
+      }).join("");
+    }
+
+    window.selectOnlineAnswer = function(qid, optIdx) {
+      if (onlineSubmitted) return;
+      const q = onlineQuestions.find(item => item.id === qid);
+      if (q) {
+        onlineAnswers[qid] = q.shuffledOptions[optIdx];
+        renderOnlineQuestions();
+      }
+    };
+
+    async function pushParticipantScore(roomKey, scoreVal, correctVal, wrongVal) {
+      const baseUrl = getActiveDatabaseUrl();
+      if (!baseUrl) return;
+      const userKey = normalizeText(profile.name).replace(/\s+/g, "_") || "katilimci";
+      await fetch(`${baseUrl}/auzef_online_rooms/${roomKey}/participants/${userKey}.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: profile.name,
+          avatar: profile.avatar,
+          score: scoreVal,
+          correct: correctVal,
+          wrong: wrongVal,
+          updatedAt: new Date().toISOString()
+        })
+      });
+    }
+
+    async function loadOnlineRoomAndLeaderboard(createIfMissing = false) {
+      const rawCode = document.getElementById("onlineRoomCodeInput").value || "AUZEF2026";
+      const roomKey = sanitizeRoomKey(rawCode);
+      const cid = document.getElementById("onlineCourseSelect").value;
+      onlineActiveRoom = roomKey;
+      document.getElementById("onlineRoomBadge").textContent = `ODA: ${roomKey}`;
+
+      const statusEl = document.getElementById("onlineRoomStatus");
+      const baseUrl = getActiveDatabaseUrl();
+
+      if (!baseUrl) {
+        onlineSeed = hashRoomSeed(roomKey, cid);
+        setupOnlineQuestionsFromSeed(cid, onlineSeed);
+        statusEl.textContent = `⚠️ Çevrimdışı/Yerel mod: Oda "${roomKey}" için ortak 20 soru hazırlandı.`;
+        return;
+      }
+
+      statusEl.textContent = `🔄 "${roomKey}" odası kontrol ediliyor...`;
+      try {
+        const roomRes = await fetch(`${baseUrl}/auzef_online_rooms/${roomKey}/meta.json`);
+        let meta = roomRes.ok ? await roomRes.json() : null;
+
+        if (!meta || createIfMissing) {
+          const newSeed = Date.now() % 1000000000;
+          meta = {
+            roomCode: roomKey,
+            courseId: cid,
+            seed: newSeed,
+            createdBy: profile.name,
+            createdAt: new Date().toISOString()
+          };
+          await fetch(`${baseUrl}/auzef_online_rooms/${roomKey}/meta.json`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(meta)
+          });
+        }
+
+        onlineSeed = meta.seed || hashRoomSeed(roomKey, meta.courseId || cid);
+        const activeCourse = meta.courseId || cid;
+        document.getElementById("onlineCourseSelect").value = activeCourse;
+        setupOnlineQuestionsFromSeed(activeCourse, onlineSeed);
+
+        await pushParticipantScore(roomKey, 0, 0, 0);
+        await fetchAndRenderLeaderboard(roomKey);
+        statusEl.textContent = `✅ "${roomKey}" odasına bağlandınız (Kurucu: ${meta.createdBy || "Katılımcı"}). Aynı kodu giren herkes aynı 20 soruyu çözer.`;
+
+        clearInterval(leaderboardPollTimer);
+        leaderboardPollTimer = setInterval(() => {
+          if (document.getElementById("tab-online")?.classList.contains("active")) {
+            fetchAndRenderLeaderboard(roomKey);
+          }
+        }, 6000);
+      } catch (err) {
+        onlineSeed = hashRoomSeed(roomKey, cid);
+        setupOnlineQuestionsFromSeed(cid, onlineSeed);
+        statusEl.textContent = `⚠️ Bağlantı uyarısı (${err.message}): Yerel ortak tohum ile 20 soru açıldı.`;
+      }
+    }
+
+    async function fetchAndRenderLeaderboard(roomKey) {
+      const baseUrl = getActiveDatabaseUrl();
+      const box = document.getElementById("onlineLeaderboardContainer");
+      if (!baseUrl) return;
+      try {
+        const res = await fetch(`${baseUrl}/auzef_online_rooms/${roomKey}/participants.json`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data) {
+          box.innerHTML = `<p class="subtitle">Odada henüz kayıtlı skor yok.</p>`;
+          return;
+        }
+        const rows = Object.values(data).sort((a, b) => (b.score || 0) - (a.score || 0));
+        box.innerHTML = rows.map((p, idx) => `
+          <div class="course-stat-item" style="flex-direction:row; justify-content:space-between; align-items:center;">
+            <div style="display:flex; gap:8px; align-items:center;">
+              <strong style="color:var(--gold);">#${idx + 1}</strong>
+              <span>${p.avatar || "🏛️"}</span>
+              <strong>${p.name || "Katılımcı"}</strong>
+            </div>
+            <div style="display:flex; gap:10px; font-size:0.85rem;">
+              <span style="color:var(--correct);">✔ ${p.correct || 0}</span>
+              <span style="color:var(--wrong);">✖ ${p.wrong || 0}</span>
+              <strong style="color:var(--primary);">${p.score || 0} Puan</strong>
+            </div>
+          </div>
+        `).join("");
+      } catch (e) {}
+    }
+
+    async function submitOnlineExamResult() {
+      if (onlineSubmitted || onlineQuestions.length === 0) return;
+      onlineSubmitted = true;
+      document.getElementById("submitOnlineExamBtn").disabled = true;
+
+      let correct = 0;
+      let wrong = 0;
+      onlineQuestions.forEach(q => {
+        const ans = onlineAnswers[q.id];
+        if (!ans) return;
+        if (normalizeText(ans) === normalizeText(q.answer)) correct++;
+        else wrong++;
+      });
+
+      const score100 = Math.round((correct / onlineQuestions.length) * 100);
+      totalScore += correct * 10;
+      saveState();
+      playTone("finish");
+
+      const roomKey = sanitizeRoomKey(document.getElementById("onlineRoomCodeInput").value || onlineActiveRoom);
+      await pushParticipantScore(roomKey, score100, correct, wrong);
+      await fetchAndRenderLeaderboard(roomKey);
+      renderOnlineQuestions();
+
+      document.getElementById("onlineRoomStatus").textContent = `🏆 Sınavınız gönderildi! Sonucunuz: ${score100} Puan (${correct} Doğru, ${wrong} Yanlış).`;
+    }
+
+    document.getElementById("createOnlineRoomBtn")?.addEventListener("click", () => loadOnlineRoomAndLeaderboard(true));
+    document.getElementById("joinOnlineRoomBtn")?.addEventListener("click", () => loadOnlineRoomAndLeaderboard(false));
+    document.getElementById("refreshLeaderboardBtn")?.addEventListener("click", () => fetchAndRenderLeaderboard(sanitizeRoomKey(document.getElementById("onlineRoomCodeInput").value || onlineActiveRoom)));
+    document.getElementById("submitOnlineExamBtn")?.addEventListener("click", submitOnlineExamResult);
 
     // İlk Açılış
     syncSettingsUI();
