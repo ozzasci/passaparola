@@ -1,12 +1,8 @@
-const CACHE_NAME = 'auzef-pasaparola-v4-1';
+const CACHE_NAME = 'auzef-pasaparola-v4-2';
 const ASSETS = [
   './',
   './index.html',
-  './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png',
-  './icons/icon.svg'
+  './manifest.json'
 ];
 
 self.addEventListener('install', (event) => {
