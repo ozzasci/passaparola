@@ -1282,7 +1282,7 @@
           <button class="action-btn btn-primary" id="fbPushBtn">☁️ Buluta Gönder</button>
           <button class="action-btn btn-secondary" id="fbPullBtn">📥 Buluttan Çek</button>
         </div>
-        <div class="progress-info" id="fbSyncStatus">Durum: Yerel depolama aktif (URL girilmedi)</div>
+        <div class="progress-info" id="fbSyncStatus">Durum: Entegre Firebase hazır (auzef-pasaparola)</div>
       </div>
 
       <div class="grid-2">
@@ -1379,6 +1379,23 @@
       }
     ];
 
+        const firebaseConfig = {
+      apiKey: "AIzaSyAvhEmW6_91KEtT2678bB5e0SaYBVSVXFA",
+      authDomain: "auzef-pasaparola.firebaseapp.com",
+      databaseURL: "https://auzef-pasaparola-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "auzef-pasaparola",
+      storageBucket: "auzef-pasaparola.firebasestorage.app",
+      messagingSenderId: "733839335363",
+      appId: "1:733839335363:web:2b23c84fa26a4d4b396776"
+    };
+
+    function getActiveDatabaseUrl() {
+      const manual = (document.getElementById("firebaseUrlInput")?.value || "").trim().replace(/\/$/, "");
+      if (manual) return manual;
+      if (settings.firebaseUrl && settings.firebaseUrl.trim()) return settings.firebaseUrl.trim().replace(/\/$/, "");
+      return (firebaseConfig.databaseURL || "").replace(/\/$/, "");
+    }
+
     const STORAGE_KEYS = {
       USED: "auzef_pasaparola_used_ids_v5",
       WRONG: "auzef_pasaparola_wrong_ids_v5",
@@ -1417,7 +1434,7 @@
       showExplanation: true,
       skipSolved: true,
       fuzzyMatch: true,
-      firebaseUrl: ""
+      firebaseUrl: "https://auzef-pasaparola-default-rtdb.europe-west1.firebasedatabase.app"
     }, JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS) || "{}"));
 
     let roundQuestions = [];
@@ -1514,7 +1531,7 @@
     function syncSettingsUI() {
       applyTheme(settings.theme);
       document.getElementById("settingRoundDuration").value = settings.roundDuration;
-      document.getElementById("firebaseUrlInput").value = settings.firebaseUrl || "";
+      document.getElementById("firebaseUrlInput").value = settings.firebaseUrl || firebaseConfig.databaseURL || "";
 
       const sBtn = document.getElementById("settingSoundBtn");
       sBtn.classList.toggle("on", settings.soundEnabled);
@@ -1945,6 +1962,37 @@
 
       renderOptions(q);
       renderWheel();
+
+    // Entegre Firebase bağlantısı hazır: ilk açılışta buluttaki güncel veriyi çekmeyi dene
+    if (navigator.onLine && getActiveDatabaseUrl()) {
+      const initUrl = getActiveDatabaseUrl();
+      const initUserKey = normalizeText(profile.name).replace(/\s+/g, "_") || "oguz";
+      fetch(`${initUrl}/auzef_pasaparola/${initUserKey}.json`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (!data) return;
+          const localUsed = usedIds.size;
+          const remoteUsed = (data.usedIds || []).length;
+          if (remoteUsed > localUsed || (data.totalScore || 0) > totalScore) {
+            if (data.profile) profile = Object.assign(profile, data.profile);
+            usedIds = new Set(data.usedIds || []);
+            wrongIds = new Set(data.wrongIds || []);
+            srsMap = data.srsMap || {};
+            roundNumber = data.roundNumber || 1;
+            totalScore = data.totalScore || 0;
+            letterStats = data.letterStats || {};
+            localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(profile));
+            saveState();
+            const stEl = document.getElementById("fbSyncStatus");
+            if (stEl) stEl.textContent = `✅ Entegre Firebase ile eşitlendi (${new Date().toLocaleTimeString("tr-TR")})`;
+          } else {
+            const stEl = document.getElementById("fbSyncStatus");
+            if (stEl) stEl.textContent = `☁️ Entegre Firebase hazır (${firebaseConfig.projectId})`;
+          }
+        })
+        .catch(() => {});
+    }
+
 
       if (settings.autoTtsEnabled && isGameActive) {
         speakText(`${q.harf} harfi. ${q.question}`);
@@ -2550,7 +2598,7 @@
     });
 
     document.getElementById("fbPushBtn").addEventListener("click", async () => {
-      const url = (document.getElementById("firebaseUrlInput").value || "").trim().replace(/\/$/, "");
+      const url = getActiveDatabaseUrl();
       if (!url) {
         alert("Lütfen geçerli bir Firebase Realtime Database URL'si girin.");
         return;
@@ -2589,7 +2637,7 @@
     });
 
     document.getElementById("fbPullBtn").addEventListener("click", async () => {
-      const url = (document.getElementById("firebaseUrlInput").value || "").trim().replace(/\/$/, "");
+      const url = getActiveDatabaseUrl();
       if (!url) {
         alert("Lütfen geçerli bir Firebase Realtime Database URL'si girin.");
         return;
